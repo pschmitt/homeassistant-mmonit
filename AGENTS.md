@@ -55,8 +55,11 @@ are starting after a restart.
 
 ## Lovelace strategy
 
-The Monit view is rendered by a JavaScript Lovelace custom strategy (`custom:monit`),
-maintained separately from this integration. The strategy reads entity state at runtime —
+The Monit view is rendered by the bundled JavaScript Lovelace strategy (`custom:monit`)
+in `custom_components/mmonit/frontend/monit-strategy.js`. The integration serves it at
+`/mmonit/monit-strategy.js` and registers a digest-versioned Lovelace resource. Frontend-only
+changes need the updated file, a resource URL hash refresh through the Lovelace API, and a
+browser reload; they do not require an HA restart. The strategy reads entity state at runtime —
 no static config generation needed. Key invariants the strategy must respect:
 
 - Failing checks section: filter to `attributes.led == 0` only

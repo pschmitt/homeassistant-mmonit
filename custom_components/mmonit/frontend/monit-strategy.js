@@ -388,6 +388,14 @@ class MonitFleetSummaryCard extends HTMLElement {
       { key: "unreachable", label: "Unreachable", color: "#9aa6b2" },
       { key: "unmonitored", label: "Unmonitored", color: "#6f83ff" },
     ];
+    this._expandedKey = null;
+    this.shadowRoot.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && this._expandedKey) {
+        const expandedKey = this._expandedKey;
+        this.closeDetails();
+        this.shadowRoot.querySelector(`button[data-key="${expandedKey}"]`)?.focus();
+      }
+    });
   }
 
   setConfig(config) {
@@ -402,79 +410,50 @@ class MonitFleetSummaryCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 3;
+    return 2;
   }
 
   render() {
     if (!this.config || !this._hass) return;
 
-    const circumference = 2 * Math.PI * 48;
-    const rings = this.categories
-      .map(
-        ({ key, color, label }) =>
-          `<circle class="segment" data-key="${key}" cx="64" cy="64" r="48" fill="none" stroke="${color}" stroke-width="14" stroke-dasharray="0 ${circumference}" stroke-dashoffset="0" transform="rotate(-90 64 64)" style="display:none"><title>${label}</title></circle>`,
-      )
-      .join("");
-    const legend = this.categories
-      .map(
-        ({ key, label, color }) =>
-          `<div class="legend-row" data-key="${key}" tabindex="0"><span class="dot" style="--accent:${color}"></span><span class="label">${label}</span><strong class="count">0</strong><span class="host-tooltip" role="tooltip"></span></div>`,
-      )
-      .join("");
-
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display:block; }
-        .card {
-          --surface: var(--ha-card-background, var(--card-background-color, #1d2026));
-          --muted: var(--secondary-text-color, #a8b0bc);
-          background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 94%, #52617a), var(--surface));
-          border: 1px solid color-mix(in srgb, var(--primary-text-color, #fff) 9%, transparent);
-          border-radius: 18px; box-shadow: 0 8px 24px #0002; color: var(--primary-text-color);
-          padding: 18px 20px; transition: box-shadow 180ms ease, border-color 180ms ease;
-        }
-        .card:hover { box-shadow: 0 9px 26px #0003; border-color: color-mix(in srgb, #79a9ff 35%, transparent); }
-        .layout { display:grid; grid-template-columns:132px minmax(0,1fr); align-items:center; gap:18px; }
-        .chart { width:132px; height:132px; overflow:visible; }
-        .track { stroke:color-mix(in srgb, var(--primary-text-color,#fff) 8%,transparent); }
-        .segment { cursor:help; transition:stroke-width 160ms ease, filter 160ms ease, opacity 160ms ease; }
-        .segment:hover { stroke-width:20px; filter:drop-shadow(0 0 5px #fff8); }
-        .center-count { fill:var(--primary-text-color); font-size:25px; font-weight:700; text-anchor:middle; dominant-baseline:central; }
-        .center-label { fill:var(--muted); font-size:9px; letter-spacing:1.2px; text-anchor:middle; }
-        .content { min-width:0; }
-        .headline { font-size:17px; font-weight:650; line-height:1.25; margin:0 0 4px; }
-        .subhead { color:var(--muted); font-size:12px; margin:0 0 13px; }
-        .legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 14px; }
-        .legend-row { align-items:center; border-radius:8px; display:flex; gap:7px; min-width:0; padding:3px 5px; transition:background 150ms ease; }
-        .legend-row:hover,.legend-row:focus-visible { background:color-mix(in srgb,var(--primary-text-color,#fff) 7%,transparent); outline:none; z-index:20; }
-        .host-tooltip { background:var(--card-background-color,#202329); border:1px solid color-mix(in srgb,var(--primary-text-color,#fff) 12%,transparent); border-radius:8px; box-shadow:0 6px 18px #0005; color:var(--primary-text-color); display:none; font-size:12px; left:0; line-height:1.45; max-height:180px; max-width:min(260px,calc(100vw - 48px)); overflow:auto; padding:8px 10px; pointer-events:auto; position:absolute; top:calc(100% + 3px); white-space:pre-line; width:max-content; z-index:10; }
-        .legend-row { position:relative; }
-        .legend-row:hover .host-tooltip,.legend-row:focus-visible .host-tooltip { display:block; }
-        .dot { background:var(--accent); border-radius:50%; flex:none; height:8px; width:8px; box-shadow:0 0 10px color-mix(in srgb,var(--accent) 50%,transparent); }
-        .label { color:var(--muted); font-size:12px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-        .count { font-size:12px; }
-        @media(max-width:500px) { .card{padding:15px}.layout{grid-template-columns:100px minmax(0,1fr);gap:12px}.chart{width:100px;height:100px}.legend{grid-template-columns:1fr;gap:3px}.headline{font-size:15px} }
+        :host { display:block; color:var(--primary-text-color); }
+        ha-card { padding:16px; }
+        .summary { display:grid; gap:12px; }
+        .heading { align-items:start; display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:space-between; }
+        .headline { align-items:center; display:flex; gap:8px; font-size:16px; font-weight:600; line-height:1.3; margin:0; min-width:0; }
+        .headline ha-icon { --mdc-icon-size:20px; color:var(--primary-color); flex:none; }
+        .total { color:var(--secondary-text-color); font-size:13px; line-height:1.5; white-space:nowrap; }
+        .bar { border-radius:3px; display:flex; height:6px; overflow:hidden; }
+        .segment { flex-basis:0; min-width:0; transition:opacity 140ms ease; }
+        .statuses { align-items:center; display:flex; flex-wrap:wrap; gap:6px 8px; }
+        .status { align-items:center; background:transparent; border:1px solid var(--divider-color); border-radius:16px; color:var(--primary-text-color); cursor:pointer; display:inline-flex; gap:6px; min-height:32px; padding:4px 9px; font:inherit; font-size:12px; line-height:1.2; }
+        .status:hover,.status[aria-expanded="true"] { background:color-mix(in srgb,var(--primary-text-color) 6%,var(--ha-card-background, var(--card-background-color, transparent))); }
+        .status:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+        .status-dot { background:var(--accent); border-radius:50%; flex:none; height:8px; width:8px; }
+        .status-label { color:var(--secondary-text-color); }
+        .status-count { font-weight:600; }
+        .details { border-top:1px solid var(--divider-color); color:var(--secondary-text-color); font-size:13px; line-height:1.5; padding-top:10px; }
+        .details[hidden] { display:none; }
+        .details-title { color:var(--primary-text-color); font-weight:600; margin:0 0 4px; }
+        .host-list { margin:0; overflow-wrap:anywhere; padding-left:20px; }
+        @media (prefers-reduced-motion: reduce) { .segment { transition:none; } }
       </style>
-      <ha-card class="card"><div class="layout">
-        <svg class="chart" viewBox="0 0 128 128" role="img">
-          <circle class="track" cx="64" cy="64" r="48" fill="none" stroke-width="14"></circle>
-          ${rings}<text class="center-count" x="64" y="61">0</text>
-          <text class="center-label" x="64" y="80">NODES</text>
-        </svg>
-        <div class="content"><p class="headline"></p>
-          <p class="subhead"></p>
-          <div class="legend">${legend}</div>
-        </div>
+      <ha-card><div class="summary">
+        <div class="heading"><h2 class="headline"><ha-icon aria-hidden="true"></ha-icon><span></span></h2><span class="total"></span></div>
+        <div class="bar" role="img"></div>
+        <div class="statuses" role="group" aria-label="Node health"></div>
+        <section class="details" id="host-details" aria-live="polite" hidden>
+          <h3 class="details-title"></h3><ul class="host-list"></ul>
+        </section>
       </div></ha-card>`;
 
     this._rendered = true;
     this._lastSnapshot = null;
-    this.shadowRoot.querySelectorAll(".legend-row").forEach((item) => {
-      const key = item.getAttribute("data-key");
-      item.addEventListener("mouseenter", () => this.highlight(key));
-      item.addEventListener("mouseleave", () => this.highlight(null));
-      item.addEventListener("focus", () => this.highlight(key));
-      item.addEventListener("blur", () => this.highlight(null));
+    this.shadowRoot.querySelector(".statuses").addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-key]");
+      if (button) this.toggleDetails(button.dataset.key);
     });
     this.update();
   }
@@ -517,44 +496,130 @@ class MonitFleetSummaryCard extends HTMLElement {
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
     const issues = counts.failed + counts.unreachable;
     const headline = total === 0
-      ? "No monitored nodes"
+      ? "No nodes configured"
       : issues
-        ? `${issues} node${issues === 1 ? "" : "s"} need attention`
+        ? `${issues} need attention`
         : counts.starting
-          ? "Fleet is coming online"
-          : "All systems operational";
-    const circumference = 2 * Math.PI * 48;
-    let offset = 0;
-    for (const { key, label } of this.categories) {
-      const segment = this.shadowRoot.querySelector(`.segment[data-key="${key}"]`);
-      const count = counts[key];
-      const length = (count / Math.max(total, 1)) * circumference;
-      segment.style.display = count > 0 ? "" : "none";
-      segment.setAttribute("stroke-dasharray", `${length} ${circumference - length}`);
-      segment.setAttribute("stroke-dashoffset", `${-offset}`);
-      const names = hostsByCategory[key];
-      segment.querySelector("title").textContent =
-        `${label}: ${count}\n${names.join("\n")}`;
-      offset += length;
+          ? `${counts.starting} starting`
+          : counts.unmonitored
+            ? `${counts.unmonitored} unmonitored`
+            : "All nodes healthy";
+    const headlineIcon = issues
+      ? "mdi:alert-circle-outline"
+      : counts.starting
+        ? "mdi:progress-clock"
+        : total === 0
+          ? "mdi:lan-disconnect"
+          : counts.unmonitored
+            ? "mdi:minus-circle-outline"
+            : "mdi:check-circle-outline";
+    const headlineElement = this.shadowRoot.querySelector(".headline");
+    headlineElement.querySelector("ha-icon").setAttribute("icon", headlineIcon);
+    headlineElement.querySelector("ha-icon").style.color = issues ? "#ff657a" : counts.starting ? "#ffc857" : counts.unmonitored ? "#6f83ff" : total ? "#39d98a" : "var(--secondary-text-color)";
+    headlineElement.querySelector("span").textContent = headline;
+    this.shadowRoot.querySelector(".total").textContent =
+      `${total} node${total === 1 ? "" : "s"}`;
 
-      const row = this.shadowRoot.querySelector(`.legend-row[data-key="${key}"]`);
-      row.querySelector(".count").textContent = count;
-      row.querySelector(".host-tooltip").textContent =
-        `${count} host${count === 1 ? "" : "s"}\n${names.join("\n")}`;
-      row.setAttribute("aria-label", `${label}: ${count}; ${names.join(", ")}`);
+    const bar = this.shadowRoot.querySelector(".bar");
+    bar.replaceChildren();
+    bar.setAttribute("aria-label", this.categories
+      .map(({ key, label }) => `${label}: ${counts[key]}`)
+      .join(", "));
+    for (const { key, color } of this.categories) {
+      if (!counts[key]) continue;
+      const segment = document.createElement("span");
+      segment.className = "segment";
+      segment.dataset.key = key;
+      segment.style.backgroundColor = color;
+      segment.style.flexGrow = counts[key];
+      bar.append(segment);
     }
 
-    this.shadowRoot.querySelector(".center-count").textContent = total;
-    this.shadowRoot.querySelector(".chart").setAttribute("aria-label", headline);
-    this.shadowRoot.querySelector(".headline").textContent = headline;
-    this.shadowRoot.querySelector(".subhead").textContent =
-      `${total} monitored node${total === 1 ? "" : "s"} · live status`;
+    const statuses = this.shadowRoot.querySelector(".statuses");
+    const focusedKey = this.shadowRoot.activeElement?.dataset?.key;
+    statuses.replaceChildren();
+    for (const { key, label, color } of this.categories) {
+      const count = counts[key];
+      if (key !== "healthy" && count === 0) continue;
+      const button = document.createElement("button");
+      button.className = "status";
+      button.type = "button";
+      button.dataset.key = key;
+      button.setAttribute("aria-controls", "host-details");
+      button.setAttribute("aria-expanded", String(this._expandedKey === key));
+      button.setAttribute("aria-label", `${label}: ${count}, show node names`);
+      button.style.setProperty("--accent", color);
+      const dot = document.createElement("span");
+      dot.className = "status-dot";
+      dot.setAttribute("aria-hidden", "true");
+      const statusLabel = document.createElement("span");
+      statusLabel.className = "status-label";
+      statusLabel.textContent = label;
+      const statusCount = document.createElement("span");
+      statusCount.className = "status-count";
+      statusCount.textContent = count;
+      button.append(dot, statusLabel, statusCount);
+      statuses.append(button);
+    }
+    if (this._expandedKey && !statuses.querySelector(`[data-key="${this._expandedKey}"]`)) {
+      this._expandedKey = null;
+    }
+    this.renderDetails(hostsByCategory);
+    if (focusedKey) {
+      (statuses.querySelector(`[data-key="${focusedKey}"]`) || statuses.querySelector("button"))?.focus();
+    }
   }
 
   highlight(key) {
     this.shadowRoot.querySelectorAll(".segment").forEach((segment) => {
-      segment.style.opacity = !key || segment.dataset.key === key ? "1" : "0.32";
+      segment.style.opacity = !key || segment.dataset.key === key ? "1" : "0.45";
     });
+  }
+
+  toggleDetails(key) {
+    this._expandedKey === key ? this.closeDetails() : (this._expandedKey = key);
+    this.shadowRoot.querySelectorAll(".status").forEach((button) => {
+      button.setAttribute("aria-expanded", String(button.dataset.key === this._expandedKey));
+    });
+    this.renderDetails(this._lastHostsByCategory);
+  }
+
+  closeDetails() {
+    this._expandedKey = null;
+    this.shadowRoot.querySelectorAll(".status").forEach((button) => {
+      button.setAttribute("aria-expanded", "false");
+    });
+    this.shadowRoot.querySelector(".details").hidden = true;
+    this.highlight(null);
+  }
+
+  renderDetails(hostsByCategory) {
+    this._lastHostsByCategory = hostsByCategory;
+    const details = this.shadowRoot.querySelector(".details");
+    if (!this._expandedKey) {
+      details.hidden = true;
+      this.highlight(null);
+      return;
+    }
+    const category = this.categories.find(({ key }) => key === this._expandedKey);
+    const names = hostsByCategory[this._expandedKey] || [];
+    this.shadowRoot.querySelector(".details-title").textContent =
+      `${category.label} (${names.length})`;
+    const list = this.shadowRoot.querySelector(".host-list");
+    list.replaceChildren();
+    if (names.length) {
+      for (const name of names) {
+        const item = document.createElement("li");
+        item.textContent = name;
+        list.append(item);
+      }
+    } else {
+      const item = document.createElement("li");
+      item.textContent = `No ${category.label.toLowerCase()} nodes`;
+      list.append(item);
+    }
+    details.hidden = false;
+    this.highlight(this._expandedKey);
   }
 }
 
