@@ -53,6 +53,10 @@ def create_client(
         hass,
         verify_ssl=data[CONF_VERIFY_SSL],
         cookie_jar=aiohttp.CookieJar(unsafe=True),
+        # The client owns this session and closes it itself (config-flow
+        # validation, entry unload). With auto_cleanup HA wraps close() and
+        # logs a "closes the Home Assistant aiohttp session" warning.
+        auto_cleanup=False,
     )
     if mode == MODE_MONARCH:
         return MonarchApiClient(
